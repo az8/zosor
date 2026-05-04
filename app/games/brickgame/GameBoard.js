@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback  } from "react";
 import { Typography } from "@mui/material";
-import Controls from "./Controls";
+import DraggableControls from "./Controls";
+import Stack from "@mui/material/Stack";
+import { Box } from "@mui/material";
 import "./GameBoard.css";
 
 const ROWS = 20;
 const COLS = 10;
-const EMPTY_CELL = 0;
 const BLOCKS = [
     [[1, 1, 1, 1]], // I shape
     [[1, 1], [1, 1]], // O shape
@@ -13,205 +14,171 @@ const BLOCKS = [
     [[1, 1, 0], [0, 1, 1]], // Z shape
 ];
 
-const generateBoard = () => Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY_CELL));
-
 function GameBoard({ updateHighestScore, gameStarted, setGameStarted }) {
-    const [board, setBoard] = useState(generateBoard);
+    const [board, setBoard] = useState(Array.from({ length: ROWS }, () => Array(COLS).fill(0)));
     const [currentBlock, setCurrentBlock] = useState(null);
     const [gameOver, setGameOver] = useState(false);
     const [paused, setPaused] = useState(false);
     const [score, setScore] = useState(0);
 
+    const boardRef = useRef(board);
     const spacePressedRef = useRef(false);
 
+    useEffect(() => { boardRef.current = board; }, [board]);
+
+    const checkCollision = useCallback((pos, shape) => {
+        if (!shape) return false;
+        return shape.some((row, rI) => row.some((cell, cI) => {
+            if (!cell) return false;
+            const newY = pos.y + rI;
+            const newX = pos.x + cI;
+            return (newY >= ROWS || newX < 0 || newX >= COLS || (newY >= 0 && boardRef.current[newY][newX] !== 0));
+        }));
+    }, []);
+
+    const spawnNewBlock = useCallback(() => {
+        const shape = BLOCKS[Math.floor(Math.random() * BLOCKS.length)];
+        const newPos = { x: 3, y: 0 };
+        if (checkCollision(newPos, shape)) {
+            setGameOver(true);
+            setGameStarted(false);
+            setCurrentBlock(null);
+        } else {
+            setCurrentBlock({ shape, position: newPos });
+        }
+    }, [checkCollision, setGameStarted]);
+
+    const placeBlock = useCallback((block) => {
+        setBoard(prev => {
+            const newBoard = prev.map(row => [...row]);
+            block.shape.forEach((row, rI) => row.forEach((cell, cI) => {
+                if (cell) {
+                    const y = block.position.y + rI;
+                    const x = block.position.x + cI;
+                    if (y >= 0 && y < ROWS) newBoard[y][x] = 1;
+                }
+            }));
+            const filteredBoard = newBoard.filter(row => !row.every(cell => cell !== 0));
+            const clearedCount = ROWS - filteredBoard.length;
+            if (clearedCount > 0) {
+                setScore(s => {
+                    const newS = s + (clearedCount * 10);
+                    updateHighestScore(newS);
+                    return newS;
+                });
+                return [...Array.from({ length: clearedCount }, () => Array(COLS).fill(0)), ...filteredBoard];
+            }
+            return newBoard;
+        });
+        setCurrentBlock(null);
+    }, [updateHighestScore]);
+
+    const moveDown = useCallback(() => {
+        setCurrentBlock(prev => {
+            if (!prev || paused || gameOver) return prev;
+            const newPos = { ...prev.position, y: prev.position.y + 1 };
+            if (!checkCollision(newPos, prev.shape)) {
+                return { ...prev, position: newPos };
+            } else {
+                placeBlock(prev);
+                return null;
+            }
+        });
+    }, [paused, gameOver, checkCollision, placeBlock]);
+
+    const moveBlock = useCallback((dir) => {
+        setCurrentBlock(prev => {
+            if (!prev || paused || gameOver) return prev;
+            const newPos = { ...prev.position, x: prev.position.x + dir };
+            if (!checkCollision(newPos, prev.shape)) return { ...prev, position: newPos };
+            return prev;
+        });
+    }, [paused, gameOver, checkCollision]);
+
+    const rotateBlock = useCallback(() => {
+        setCurrentBlock(prev => {
+            if (!prev || paused || gameOver) return prev;
+            const rotated = prev.shape[0].map((_, i) => prev.shape.map(row => row[i]).reverse());
+            if (!checkCollision(prev.position, rotated)) return { ...prev, shape: rotated };
+            return prev;
+        });
+    }, [paused, gameOver, checkCollision]);
+
     useEffect(() => {
-        if (!gameStarted || gameOver || paused) return;
-        const interval = setInterval(() => {
-            moveDown();
-        }, 500);
-
-        return () => clearInterval(interval);
-    }, [currentBlock, gameOver, paused, gameStarted]);
-
-    useEffect(() => {
-
         const handleKeyDown = (event) => {
             if (event.key === " ") {
                 event.preventDefault();
                 if (!spacePressedRef.current && gameStarted) {
-                    togglePause();
+                    setPaused(p => !p);
                     spacePressedRef.current = true;
                 }
             }
-
             if (gameOver || paused) return;
-
             if (event.key === "ArrowLeft") moveBlock(-1);
             if (event.key === "ArrowRight") moveBlock(1);
             if (event.key === "ArrowDown") moveDown();
             if (event.key === "ArrowUp") rotateBlock();
         };
-
-        const handleKeyUp = (event) => {
-            if (event.key === " ") {
-                spacePressedRef.current = false;
-            }
-        };
-
+        const handleKeyUp = (event) => { if (event.key === " ") spacePressedRef.current = false; };
         window.addEventListener("keydown", handleKeyDown);
         window.addEventListener("keyup", handleKeyUp);
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
             window.removeEventListener("keyup", handleKeyUp);
         };
-    }, [currentBlock, gameOver, paused]);
-
-    const togglePause = () => {
-        setPaused((prev) => !prev);
-    };
+    }, [gameStarted, gameOver, paused, moveBlock, moveDown, rotateBlock]);
 
     useEffect(() => {
-        if (gameStarted && !currentBlock && !gameOver) {
-            spawnNewBlock();
-        }
-    }, [gameStarted, currentBlock, gameOver]);
+        if (gameStarted && !currentBlock && !gameOver) spawnNewBlock();
+    }, [gameStarted, currentBlock, gameOver, spawnNewBlock]);
+
+    useEffect(() => {
+        if (!gameStarted || paused || gameOver) return;
+        const interval = setInterval(moveDown, 800);
+        return () => clearInterval(interval);
+    }, [gameStarted, paused, gameOver, moveDown]);
 
     const startGame = () => {
-        setGameStarted(true);
+        setBoard(Array.from({ length: ROWS }, () => Array(COLS).fill(0)));
+        setScore(0);
         setGameOver(false);
         setPaused(false);
-        setScore(0);
-        setBoard(generateBoard());
+        setGameStarted(true);
     };
 
-    const moveDown = () => {
-        const newPosition = { ...currentBlock.position, y: currentBlock.position.y + 1 };
-
-        if (!checkCollision(newPosition)) {
-            setCurrentBlock((prev) => ({ ...prev, position: newPosition }));
-        } else {
-            placeBlock();
-        }
-    };
-
-    const moveBlock = (direction) => {
-        const newPosition = { ...currentBlock.position, x: currentBlock.position.x + direction };
-
-        if (!checkCollision(newPosition)) {
-            setCurrentBlock((prev) => ({ ...prev, position: newPosition }));
-        }
-    };
-
-    const rotateBlock = () => {
-        const rotated = currentBlock.shape[0].map((_, i) =>
-            currentBlock.shape.map((row) => row[i]).reverse()
-        );
-
-        if (!checkCollision(currentBlock.position, rotated)) {
-            setCurrentBlock((prev) => ({ ...prev, shape: rotated }));
-        }
-    };
-
-    const checkCollision = (pos, shape = currentBlock.shape) => {
-        return shape.some((row, rowIndex) =>
-            row.some(
-                (cell, colIndex) =>
-                    cell &&
-                    (pos.y + rowIndex >= ROWS ||
-                        pos.x + colIndex < 0 ||
-                        pos.x + colIndex >= COLS ||
-                        board[pos.y + rowIndex]?.[pos.x + colIndex])
-            )
-        );
-    };
-
-    const placeBlock = () => {
-        const newBoard = board.map((row) => [...row]);
-
-        currentBlock.shape.forEach((row, rowIndex) => {
-            row.forEach((cell, colIndex) => {
-                if (cell) {
-                    newBoard[currentBlock.position.y + rowIndex][currentBlock.position.x + colIndex] = 1;
-                }
-            });
-        });
-
-        clearRows(newBoard);
-    };
-
-    const clearRows = (newBoard) => {
-        const filteredBoard = newBoard.filter((row) => row.some((cell) => !cell));
-        const clearedRows = ROWS - filteredBoard.length;
-        const newRows = Array.from({ length: clearedRows }, () => Array(COLS).fill(EMPTY_CELL));
-
-        if (clearedRows > 0) {
-            setScore((prev) => prev + clearedRows);
-            updateHighestScore(score + clearedRows);
-            setBoard([...newRows, ...filteredBoard]);
-        } else {
-            setBoard(newBoard);
-        }
-
-        spawnNewBlock();
-    };
-
-    const spawnNewBlock = () => {
-        const newBlock = {
-            shape: BLOCKS[Math.floor(Math.random() * BLOCKS.length)],
-            position: { x: 4, y: 0 },
-        };
-
-        if (checkCollision(newBlock.position, newBlock.shape)) {
-            setGameOver(true);
-        } else {
-            setCurrentBlock(newBlock);
-        }
-    };
-
-    // Merge Board with Moving Block for Rendering
-    const mergedBoard = board.map((row) => [...row]);
-
+    const displayBoard = board.map(row => [...row]);
     if (currentBlock) {
-        currentBlock.shape.forEach((row, rowIndex) => {
-            row.forEach((cell, colIndex) => {
-                if (cell && currentBlock.position.y + rowIndex < ROWS) {
-                    mergedBoard[currentBlock.position.y + rowIndex][currentBlock.position.x + colIndex] = 1;
-                }
-            });
-        });
+        currentBlock.shape.forEach((row, rI) => row.forEach((cell, cI) => {
+            if (cell) {
+                const y = currentBlock.position.y + rI;
+                const x = currentBlock.position.x + cI;
+                if (y >= 0 && y < ROWS && x >= 0 && x < COLS) displayBoard[y][x] = 1;
+            }
+        }));
     }
 
     return (
-        <div>
-            <div className="game-board">
-                <>
-                    {mergedBoard.map((row, rowIndex) => (
-                        <div key={rowIndex} className="row">
-                            {row.map((cell, colIndex) => (
-                                <div key={colIndex} className={`cell ${cell ? "filled" : ""}`} />
-                            ))}
-                        </div>
-                    ))}
-                </>
-                {(!gameStarted || gameOver) &&
-                    <div className="game-controls" onClick={startGame}>
-                        <span>{"▶"}</span>
+        <Stack direction="column" alignItems="center" sx={{ width: "100%" }}>
+            <Box sx={{ position: "relative", p: "12px", background: "rgba(255,255,255,0.05)", borderRadius: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
+                <Typography variant="h6" sx={{ color: "#00f2fe", textAlign: "center", fontWeight: 800 }}>{score}</Typography>
+                <div className="game-board">
+                    {displayBoard.map((row, rI) => row.map((cell, cI) => (
+                        <div key={`${rI}-${cI}`} className={`cell ${cell ? "filled" : ""}`} />
+                    )))}
+                </div>
+                {(!gameStarted || gameOver || paused) && (
+                    <div className="glass-overlay" onClick={paused ? () => setPaused(false) : startGame}>
+                        <div className="play-button">{gameOver ? "OVER" : paused ? "RESUME" : "START"}</div>
                     </div>
-                }
-            </div>
-            <Typography variant="overline" sx={{ display: "block", fontSize: "16px", mt: 2, color: "#5e5a5a" }}>Score: {score}</Typography>
-            {gameOver && <Typography variant="overline" sx={{ fontSize: "16px", color: "#ab4444" }}>Game Over</Typography>}
-            {(gameStarted && !gameOver) &&
-                <Controls
-                    onUp={rotateBlock}
-                    onDown={moveDown}
-                    onLeft={() => moveBlock(-1)}
-                    onRight={() => moveBlock(1)}
-                    onCenter={togglePause}
-                    centerState={paused}
+                )}
+            </Box>
+            {gameStarted && !gameOver && (
+                <DraggableControls 
+                    onUp={rotateBlock} onDown={moveDown} onLeft={() => moveBlock(-1)} 
+                    onRight={() => moveBlock(1)} onCenter={() => setPaused(!paused)} centerState={paused} 
                 />
-            }
-        </div>
+            )}
+        </Stack>
     );
 }
 
