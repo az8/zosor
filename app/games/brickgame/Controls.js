@@ -1,106 +1,95 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useCallback  } from "react";
 import Button from '@mui/material/Button';
+import Stack from "@mui/material/Stack";
+import { Box } from "@mui/material";
 
-export const controlsStyles = { color: "#FFF", borderRadius: "50%", height: "45px", minWidth: "45px", border: "0.1px solid transparent" };
 
+// Neutral, High-Transparency Button Style
+const controlsButtonStyle = { 
+    color: "rgba(223, 217, 217, 0.8)", 
+    borderRadius: "50%", 
+    height: "55px", 
+    minWidth: "55px", 
+    border: "1px solid rgb(161 119 119 / 15%)",
+    background: "rgba(255, 255, 255, 0.05)",
+    backdropFilter: "blur(10px)",
+    fontSize: "20px",
+    padding: 0,
+    "&:hover": { 
+        background: "rgba(255, 255, 255, 0.2)",
+        border: "1px solid rgba(218, 216, 216, 0.4)"
+    },
+    "&:active": {
+        background: "rgba(255, 255, 255, 0.3)"
+    }
+};
 
-export default function TouchControls({ onUp, onDown, onLeft, onRight, onCenter, centerState }) {
-    const controlRef = useRef(null);
-    const [position, setPosition] = useState({
-        x: window.innerWidth - 200, // adjusted based on control width
-        y: window.innerHeight - 200, // adjusted based on control height
-    });
-    const offset = useRef({ x: 0, y: 0 });
+export default function DraggableControls({ onUp, onDown, onLeft, onRight, onCenter, centerState }) {
+    // Defaulting to center-bottom for better visibility on mobile
+    const [position, setPosition] = useState({ x: 250, y: 400 });
     const isDragging = useRef(false);
+    const offset = useRef({ x: 0, y: 0 });
+
+    const handleStart = (clientX, clientY, target) => {
+        if (target.closest('button')) return;
+        isDragging.current = true;
+        offset.current = { x: clientX - position.x, y: clientY - position.y };
+    };
 
     useEffect(() => {
-        const handleMove = (x, y) => {
-            setPosition({
-                x: x - offset.current.x,
-                y: y - offset.current.y,
-            });
+        const handleMove = (e) => {
+            if (!isDragging.current) return;
+            const x = e.type === 'mousemove' ? e.clientX : e.touches[0].clientX;
+            const y = e.type === 'mousemove' ? e.clientY : e.touches[0].clientY;
+            setPosition({ x: x - offset.current.x, y: y - offset.current.y });
         };
-
-        const handleMouseMove = (e) => {
-            if (isDragging.current) handleMove(e.clientX, e.clientY);
-        };
-
-        const handleTouchMove = (e) => {
-            if (!isDragging.current || e.touches.length !== 1) return;
-            e.preventDefault(); // prevents scrolling
-            const touch = e.touches[0];
-            handleMove(touch.clientX, touch.clientY);
-        };
-
-        const stopDragging = () => {
-            isDragging.current = false;
-        };
-
-        document.addEventListener("mousemove", handleMouseMove);
-        document.addEventListener("mouseup", stopDragging);
-        document.addEventListener("touchmove", handleTouchMove, { passive: false });
-        document.addEventListener("touchend", stopDragging);
-        document.addEventListener("touchcancel", stopDragging);
-
+        const stopDragging = () => { isDragging.current = false; };
+        window.addEventListener("mousemove", handleMove);
+        window.addEventListener("mouseup", stopDragging);
+        window.addEventListener("touchmove", handleMove, { passive: false });
+        window.addEventListener("touchend", stopDragging);
         return () => {
-            document.removeEventListener("mousemove", handleMouseMove);
-            document.removeEventListener("mouseup", stopDragging);
-            document.removeEventListener("touchmove", handleTouchMove);
-            document.removeEventListener("touchend", stopDragging);
-            document.removeEventListener("touchcancel", stopDragging);
+            window.removeEventListener("mousemove", handleMove);
+            window.removeEventListener("mouseup", stopDragging);
+            window.removeEventListener("touchmove", handleMove);
+            window.removeEventListener("touchend", stopDragging);
         };
-    }, []);
-
-    const startDragMouse = (e) => {
-        isDragging.current = true;
-        const rect = controlRef.current.getBoundingClientRect();
-        offset.current = {
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-        };
-    };
-
-    const startDragTouch = (e) => {
-        if (e.touches.length !== 1) return;
-        isDragging.current = true;
-        const touch = e.touches[0];
-        const rect = controlRef.current.getBoundingClientRect();
-        offset.current = {
-            x: touch.clientX - rect.left,
-            y: touch.clientY - rect.top,
-        };
-    };
+    }, [position]);
 
     return (
-        <div
-            ref={controlRef}
-            onMouseDown={startDragMouse}
-            onTouchStart={startDragTouch}
-            style={{
-                position: "absolute",
-                left: position.x,
-                top: position.y,
+        <Box
+            onMouseDown={(e) => handleStart(e.clientX, e.clientY, e.target)}
+            onTouchStart={(e) => handleStart(e.touches[0].clientX, e.touches[0].clientY, e.target)}
+            sx={{
+                position: "fixed", 
+                left: position.x, 
+                top: position.y, 
+                zIndex: 2000,
+                p: 2, 
+                borderRadius: "40px", 
+                // Ultra see-through background
+                background: "rgba(255, 255, 255, 0.03)",
+                backdropFilter: "blur(0.5px) saturate(150%)", 
+                border: "1px solid rgba(255, 255, 255, 0.1)",
+                boxShadow: "0 4px 30px rgba(0, 0, 0, 0.1)", 
+                userSelect: "none", 
                 touchAction: "none",
                 cursor: "grab",
-                zIndex: 1000,
-                userSelect: "none",
-                background: "rgba(0,0,0,0.2)",
-                padding: "10px",
-                borderRadius: "10px",
+                '&:active': { cursor: 'grabbing' }
             }}
         >
-            <div style={{ display: "flex", justifyContent: "center" }}>
-                <Button variant="outlined" onClick={onUp} style={controlsStyles}>{"⬆"}</Button>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <Button variant="outlined" onClick={onLeft} style={controlsStyles}>{"⬅"}</Button>
-                <Button variant="outlined" onClick={onCenter} style={{ ...controlsStyles, margin: "10px" }}>{centerState ? "▶" : "||"}</Button>
-                <Button variant="outlined" onClick={onRight} style={{ ...controlsStyles, transform: "scaleX(-1)" }}>{"⬅"}</Button>
-            </div>
-            <div style={{ display: "flex", justifyContent: "center" }}>
-                <Button variant="outlined" onClick={onDown} style={controlsStyles}>{"⬇"}</Button>
-            </div>
-        </div>
+            <Stack spacing={1} alignItems="center">
+                <Button sx={controlsButtonStyle} onClick={onUp}>▲</Button>
+                <Stack direction="row" spacing={1}>
+                    <Button sx={controlsButtonStyle} onClick={onLeft}>◀</Button>
+                    <Button sx={{...controlsButtonStyle, background: "rgba(255, 255, 255, 0.15)"}} onClick={onCenter}>
+                        {centerState ? "▶" : "II"}
+                    </Button>
+                    <Button sx={controlsButtonStyle} onClick={onRight}>▶</Button>
+                </Stack>
+                <Button sx={controlsButtonStyle} onClick={onDown}>▼</Button>
+            </Stack>
+        </Box>
     );
 }
 

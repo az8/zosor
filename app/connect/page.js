@@ -45,7 +45,7 @@ const Connect = () => {
           }}
         >
           <PointingCat direction="left" outlineColor="#37474f"  variant={2} />
-          <Stack sx={{ justifyContent: "center", alignItems: "center" }}>
+          <Stack sx={{ justifyContent: "center", alignItems: "center", px: 4 }}>
 
             <Typography sx={{ fontSize: "18px", pt: 2, pb: 1 }}>
               Email us at
