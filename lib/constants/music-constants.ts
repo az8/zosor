@@ -5,9 +5,9 @@ export const musicFeedData: IMusicFeedData = {
     allMusic: [
         {
             id: "1",
-            url: "https://www.youtube.com/watch?v=uFzbO3tb3pk",
-            title: "Black Lives Matter",
-            rating: 3.9,
+            url: "https://www.youtube.com/watch?v=y96QacCdxwU",
+            title: "Body Moves",
+            rating: 4.2,
             releaseId: "1",
         },
         {
