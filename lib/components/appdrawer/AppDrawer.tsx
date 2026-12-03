@@ -15,9 +15,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation'
 
 const pages = [
+  { name: 'staffing', icon: <SupportAgentIcon /> },
   { name: 'music', icon: <MusicNoteIcon /> },
-  { name: 'games', icon: <SportsEsportsIcon /> },
-  { name: 'connect', icon: <SupportAgentIcon /> }
+  { name: 'games', icon: <SportsEsportsIcon /> }
 ];
 
 
