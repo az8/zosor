@@ -10,6 +10,21 @@ import PointingCat from "../../lib/components/common/showingCat";
 
 const PAGE_SIZE = 100;
 const DEFAULT_THUMBNAIL = "https://img.youtube.com/vi/uFzbO3tb3pk/hqdefault.jpg";
+const YT_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+
+function isValidYouTubeId(id) {
+  return typeof id === "string" && YT_ID_REGEX.test(id);
+}
+
+function getSafeVideoId(url) {
+  if (!url || typeof url !== "string") return null;
+  try {
+    const id = MusicService.getId(url);
+    return isValidYouTubeId(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function Music() {
   const playerRef = useRef(null);
@@ -96,6 +111,7 @@ export default function Music() {
     return () => {
       stopTracking();
       shouldPlayRef.current = false;
+      playerReadyRef.current = false;
       if (playerRef.current && typeof playerRef.current.destroy === "function") {
         try {
           playerRef.current.destroy();
@@ -112,12 +128,15 @@ export default function Music() {
     const sourceList = musicFeedData?.allMusic;
     if (!Array.isArray(sourceList) || !sourceList.length) return;
 
+    const validList = sourceList.filter((track) => Boolean(getSafeVideoId(track?.url)));
     const nextQueue = shuffle
-      ? MusicService.shuffleArray([...sourceList])
-      : [...sourceList];
+      ? MusicService.shuffleArray([...validList])
+      : [...validList];
 
     setQueue(nextQueue);
+    queueRef.current = nextQueue;
     setCurrentIndex(0);
+    currentIndexRef.current = 0;
     setProgress(0);
     setDuration(0);
     setIsPlaying(false);
@@ -152,10 +171,11 @@ export default function Music() {
   // Update thumbnail for active track
   useEffect(() => {
     const activeTrack = queue[currentIndex];
-    if (!activeTrack?.url) return;
-
-    const videoId = MusicService.getId(activeTrack.url);
-    if (!videoId) return;
+    const videoId = activeTrack ? getSafeVideoId(activeTrack.url) : null;
+    if (!videoId) {
+      setThumbnail(DEFAULT_THUMBNAIL);
+      return;
+    }
 
     const hqUrl = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
     const maxResUrl = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
@@ -208,30 +228,44 @@ export default function Music() {
     const player = playerRef.current;
 
     if (mode === "one" && player && typeof player.seekTo === "function") {
-      player.seekTo(0, true);
-      player.playVideo();
+      try {
+        player.seekTo(0, true);
+        if (typeof player.playVideo === "function") player.playVideo();
+      } catch (err) {
+        console.error("Failed to repeat track:", err);
+      }
       return;
     }
 
     if (mode === "all" && q.length > 0) {
       const nextIdx = idx + 1 < q.length ? idx + 1 : 0;
       const nextTrackItem = q[nextIdx];
-      const videoId = nextTrackItem ? MusicService.getId(nextTrackItem.url) : null;
+      const videoId = nextTrackItem ? getSafeVideoId(nextTrackItem.url) : null;
       if (videoId && player && typeof player.loadVideoById === "function") {
-        shouldPlayRef.current = true;
-        setCurrentIndex(nextIdx);
-        setProgress(0);
-        setDuration(0);
-        setIsPlaying(true);
-        player.loadVideoById(videoId);
+        try {
+          shouldPlayRef.current = true;
+          setCurrentIndex(nextIdx);
+          currentIndexRef.current = nextIdx;
+          setProgress(0);
+          setDuration(0);
+          setIsPlaying(true);
+          player.loadVideoById(videoId);
+        } catch (err) {
+          console.error("Failed to load next looped track:", videoId, err);
+          setIsPlaying(false);
+        }
+        return;
       }
-      return;
     }
 
     setIsPlaying(false);
     stopTracking();
     if (player && typeof player.getDuration === "function") {
-      setProgress(player.getDuration());
+      try {
+        setProgress(player.getDuration());
+      } catch {
+        // Ignore duration read error after end
+      }
     }
   }, [stopTracking]);
 
@@ -242,12 +276,12 @@ export default function Music() {
     if (!container) return;
 
     const initialTrack = queueRef.current[currentIndexRef.current];
-    const initialVideoId = initialTrack ? MusicService.getId(initialTrack.url) : undefined;
+    const initialVideoId = initialTrack ? getSafeVideoId(initialTrack.url) : null;
 
     playerRef.current = new window.YT.Player("yt-player", {
       height: "0",
       width: "0",
-      videoId: initialVideoId,
+      ...(initialVideoId ? { videoId: initialVideoId } : {}),
       playerVars: {
         controls: 0,
         rel: 0,
@@ -258,16 +292,20 @@ export default function Music() {
         onReady: (e) => {
           setPlayerReady(true);
           playerReadyRef.current = true;
-          e.target.setVolume(volumeRef.current);
-          if (mutedRef.current) {
-            e.target.mute();
-          } else {
-            e.target.unMute();
-          }
+          try {
+            e.target.setVolume(volumeRef.current);
+            if (mutedRef.current) {
+              e.target.mute();
+            } else {
+              e.target.unMute();
+            }
 
-          if (shouldPlayRef.current && typeof e.target.playVideo === "function") {
-            e.target.playVideo();
-            shouldPlayRef.current = false;
+            if (shouldPlayRef.current && typeof e.target.playVideo === "function") {
+              e.target.playVideo();
+              shouldPlayRef.current = false;
+            }
+          } catch (err) {
+            console.error("Error configuring YouTube player onReady:", err);
           }
         },
         onStateChange: (e) => {
@@ -284,9 +322,23 @@ export default function Music() {
             setIsPlaying(false);
             stopTracking();
           } else if (e.data === PlayerState.CUED && shouldPlayRef.current) {
-            e.target.playVideo();
+            try {
+              e.target.playVideo();
+            } catch (err) {
+              console.error("Error playing cued video:", err);
+            }
             shouldPlayRef.current = false;
           }
+        },
+        onError: (e) => {
+          console.warn(
+            "YouTube player error:",
+            e.data,
+            "for track:",
+            queueRef.current[currentIndexRef.current]
+          );
+          setIsPlaying(false);
+          stopTracking();
         },
       },
     });
@@ -297,21 +349,33 @@ export default function Music() {
     const track = currentQueue[i];
     if (!track) return;
 
-    const videoId = MusicService.getId(track.url);
+    const videoId = getSafeVideoId(track.url);
+    if (!videoId) {
+      console.warn("Skipping track with invalid YouTube ID:", track);
+      setIsPlaying(false);
+      return;
+    }
+
     setCurrentIndex(i);
+    currentIndexRef.current = i;
     setProgress(0);
     setDuration(0);
     setIsPlaying(autoPlay);
     shouldPlayRef.current = autoPlay;
 
     const player = playerRef.current;
-    if (!playerReadyRef.current || !player || !videoId) return;
+    if (!playerReadyRef.current || !player) return;
 
-    if (autoPlay && typeof player.loadVideoById === "function") {
-      player.loadVideoById(videoId);
-      shouldPlayRef.current = false;
-    } else if (!autoPlay && typeof player.cueVideoById === "function") {
-      player.cueVideoById(videoId);
+    try {
+      if (autoPlay && typeof player.loadVideoById === "function") {
+        player.loadVideoById(videoId);
+        shouldPlayRef.current = false;
+      } else if (!autoPlay && typeof player.cueVideoById === "function") {
+        player.cueVideoById(videoId);
+      }
+    } catch (err) {
+      console.error("Failed to load/cue video:", videoId, err);
+      setIsPlaying(false);
     }
   }, []);
 
@@ -323,25 +387,36 @@ export default function Music() {
     const player = playerRef.current;
     if (!player) return;
 
-    if (isPlaying && typeof player.pauseVideo === "function") {
-      player.pauseVideo();
-    } else if (!isPlaying) {
-      const activeTrack = queueRef.current[currentIndexRef.current];
-      const videoId = activeTrack ? MusicService.getId(activeTrack.url) : null;
-      const state = typeof player.getPlayerState === "function" ? player.getPlayerState() : null;
+    try {
+      if (isPlaying && typeof player.pauseVideo === "function") {
+        player.pauseVideo();
+      } else if (!isPlaying) {
+        const activeTrack = queueRef.current[currentIndexRef.current];
+        const videoId = activeTrack ? getSafeVideoId(activeTrack.url) : null;
+        const state = typeof player.getPlayerState === "function" ? player.getPlayerState() : null;
 
-      if (state === -1 && videoId && typeof player.loadVideoById === "function") {
-        setIsPlaying(true);
-        player.loadVideoById(videoId);
-      } else if (typeof player.playVideo === "function") {
-        setIsPlaying(true);
-        player.playVideo();
+        if (state === -1) {
+          if (!videoId) {
+            console.warn("Cannot play unstarted track with invalid YouTube ID:", activeTrack);
+            return;
+          }
+          if (typeof player.loadVideoById === "function") {
+            setIsPlaying(true);
+            player.loadVideoById(videoId);
+          }
+        } else if (typeof player.playVideo === "function") {
+          setIsPlaying(true);
+          player.playVideo();
+        }
       }
+    } catch (err) {
+      console.error("Error toggling playback:", err);
+      setIsPlaying(false);
     }
   }, [isPlaying]);
 
   const handleFeaturedPlayToggle = (fTrack) => {
-    if (!fTrack) return;
+    if (!fTrack || !getSafeVideoId(fTrack.url)) return;
     const activeTrack = queue[currentIndex];
     if (fTrack.url === activeTrack?.url) {
       togglePlay();
@@ -383,7 +458,11 @@ export default function Music() {
   const handleSeek = (_, v) => {
     const val = Array.isArray(v) ? v[0] : v;
     if (playerRef.current && typeof playerRef.current.seekTo === "function") {
-      playerRef.current.seekTo(val, true);
+      try {
+        playerRef.current.seekTo(val, true);
+      } catch (err) {
+        console.error("Failed to seek:", err);
+      }
     }
     setProgress(val);
   };
@@ -391,9 +470,13 @@ export default function Music() {
   const handleVolume = (_, v) => {
     const val = Array.isArray(v) ? v[0] : v;
     if (playerRef.current && typeof playerRef.current.setVolume === "function") {
-      playerRef.current.setVolume(val);
-      if (val > 0 && typeof playerRef.current.unMute === "function") {
-        playerRef.current.unMute();
+      try {
+        playerRef.current.setVolume(val);
+        if (val > 0 && typeof playerRef.current.unMute === "function") {
+          playerRef.current.unMute();
+        }
+      } catch (err) {
+        console.error("Failed to set volume:", err);
       }
     }
     setVolume(val);
@@ -402,12 +485,16 @@ export default function Music() {
 
   const toggleMute = () => {
     const player = playerRef.current;
-    if (muted) {
-      if (player && typeof player.unMute === "function") player.unMute();
-      setMuted(false);
-    } else {
-      if (player && typeof player.mute === "function") player.mute();
-      setMuted(true);
+    try {
+      if (muted) {
+        if (player && typeof player.unMute === "function") player.unMute();
+        setMuted(false);
+      } else {
+        if (player && typeof player.mute === "function") player.mute();
+        setMuted(true);
+      }
+    } catch (err) {
+      console.error("Failed to toggle mute:", err);
     }
   };
 

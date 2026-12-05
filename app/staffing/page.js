@@ -48,12 +48,12 @@ const IconCell = ({ IconComponent }) => {
         justifyContent: "center",
         p: 2,
         borderRadius: "12px",
-        background: "linear-gradient(135deg, #f5f7ff 0%, #eef7f1 100%)",
+        background: "linear-gradient(135deg, #f0f0fd 0%, #ffffff 100%)",
         border: "1px solid #e3e8f8",
         height: "100%",
       }}
     >
-      <IconComponent sx={{ fontSize: "232px", color: "#629273" }} />
+      <IconComponent sx={{ fontSize: "232px", color: "#a0a6cc" }} />
     </Box>
   );
 };
@@ -72,7 +72,7 @@ const TextCell = ({ text }) => {
         height: "100%",
       }}
     >
-      <Typography sx={{ fontSize: "26px", lineHeight: 1.4, color: "#414242" }}>
+      <Typography sx={{ fontSize: "16px", lineHeight: 1.4, color: "#414242" }}>
         {text}
       </Typography>
     </Box>
@@ -111,7 +111,7 @@ const Staffing = () => {
             minHeight: "260px",
             py: 5,
             px: 4,
-            background: "linear-gradient(135deg, #f5f7ff 0%, #eef7f1 100%)",
+            background: "linear-gradient(183deg, #e7eaff 0%, #ffffff 100%)",
             border: "1px solid #d9e0ff",
             borderRadius: "14px",
             boxShadow: "0 8px 24px rgba(54, 52, 103, 0.08)",
@@ -132,7 +132,7 @@ const Staffing = () => {
           >
             <Typography
               sx={{
-                fontSize: { xs: "19px", sm: "26px" },
+                fontSize: { xs: "19px", sm: "20px" },
                 color: "#414242",
                 lineHeight: 1.35,
               }}
