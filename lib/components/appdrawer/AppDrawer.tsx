@@ -1,7 +1,6 @@
 import Drawer from '@mui/material/Drawer';
 import List from '@mui/material/List';
 import Typography from '@mui/material/Typography';
-import Divider from '@mui/material/Divider';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -9,7 +8,8 @@ import ListItemText from '@mui/material/ListItemText';
 import {
   MusicNote as MusicNoteIcon,
   SportsEsports as SportsEsportsIcon,
-  SupportAgent as SupportAgentIcon } from '@mui/icons-material';
+  SupportAgent as SupportAgentIcon
+} from '@mui/icons-material';
 import { styled, useTheme } from '@mui/material/styles';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation'
@@ -63,29 +63,34 @@ export default function AppDrawer({ open, drawerWidth }: DrawerProps) {
           Zosor
         </Typography>
       </DrawerHeader>
-      <List sx={{ paddingY: "0px" }}>
-        {
-          pages.map(page => (
-            <Link
-              key={`${page.name}Draweritem`}
-              href={`/${page.name}`}
-            >
-              <ListItem disablePadding sx={{
-                borderRadius: "5px",
-                background: currentPage === page.name ? "#f0f2ff" : "",
-              }}>
-                <ListItemButton>
-                  <ListItemIcon sx={{color: currentPage === page.name ? "#7973d5" : "" }}>
-                    {page.icon}
-                  </ListItemIcon>
-                  <ListItemText primary={page.name.charAt(0).toUpperCase() + page.name.slice(1)} />
-                </ListItemButton>
-              </ListItem>
-            </Link>
-          ))
-        }
+      <div style={{ display: "flex", justifyContent: "space-between", flexDirection: "column", height: "100%" }} >
+        <List sx={{ paddingY: "0px" }}>
+          {
+            pages.map(page => (
+              <Link
+                key={`${page.name}Draweritem`}
+                href={`/${page.name}`}
+              >
+                <ListItem disablePadding sx={{
+                  borderRadius: "5px",
+                  background: currentPage === page.name ? "#f0f2ff" : "",
+                }}>
+                  <ListItemButton>
+                    <ListItemIcon sx={{ color: currentPage === page.name ? "#7973d5" : "" }}>
+                      {page.icon}
+                    </ListItemIcon>
+                    <ListItemText primary={page.name.charAt(0).toUpperCase() + page.name.slice(1)} />
+                  </ListItemButton>
+                </ListItem>
+              </Link>
+            ))
+          }
 
-      </List>
+        </List>
+        <p style={{ textAlign: "center", fontSize: "12px", color: theme.palette.text.secondary, marginBottom: "10px" }} >
+          &copy; 2026 Zosor. All rights reserved.
+        </p>
+      </div>
     </Drawer>
   );
 }
