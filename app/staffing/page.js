@@ -493,7 +493,7 @@ const HorizontalChaseLane = ({ laneRef, trackRef }) => {
               color: "#5a607f",
             }}
           >
-            Infinite Horizontal Pursuit
+            We Finish The Hiring Loop
           </Typography>
 
           <Typography
@@ -508,7 +508,7 @@ const HorizontalChaseLane = ({ laneRef, trackRef }) => {
               color: "#6b73a8",
             }}
           >
-            Continuous loop
+            For You
           </Typography>
 
           <CandidateRunner />
@@ -651,7 +651,7 @@ const TextCell = ({ text, step }) => {
           color: "#8a91b8",
         }}
       >
-        PILLAR {step}
+        OUR VALUE {step}
       </Typography>
     </Box>
   );
